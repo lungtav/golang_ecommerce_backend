@@ -97,16 +97,24 @@ func (app *application) mount() http.Handler {
 	productsService := products.NewService(queries, pool)
 	productsHandler := products.NewHandler(productsService)
 	r.Route("/products", func(r chi.Router) {
-		r.Use(mw.Auth(jwtSecret))
-		r.Post("/", productsHandler.CreateProduct)
+		r.Get("/{productId}", productsHandler.GetProduct)
+
+		r.Group(func(r chi.Router) {
+			r.Use(mw.Auth(jwtSecret))
+			r.Post("/", productsHandler.CreateProduct)
+		})
 	})
 
 	//categories
 	categoriesService := categories.NewService(queries)
 	categoriesHandler := categories.NewHandler(categoriesService)
 	r.Route("/categories", func(r chi.Router) {
-		r.Use(mw.Auth(jwtSecret))
-		r.Post("/", categoriesHandler.CreateCategory)
+		r.Get("/", categoriesHandler.ListCategories)
+
+		r.Group(func(r chi.Router) {
+			r.Use(mw.Auth(jwtSecret))
+			r.Post("/", categoriesHandler.CreateCategory)
+		})
 	})
 
 	//carts
@@ -114,8 +122,10 @@ func (app *application) mount() http.Handler {
 	cartsHandler := carts.NewHandler(cartsService)
 	r.Route("/carts", func(r chi.Router) {
 		r.Use(mw.Auth(jwtSecret))
-		r.Post("/", cartsHandler.AddToCart)
 		r.Get("/", cartsHandler.GetCartItems)
+		r.Post("/", cartsHandler.AddToCart)
+		r.Patch("/{productVariantId}", cartsHandler.UpdateCartItem)
+		r.Delete("/{productVariantId}", cartsHandler.RemoveCartItem)
 	})
 
 	//payments
@@ -131,7 +141,9 @@ func (app *application) mount() http.Handler {
 	ordersHandler := orders.NewHandler(ordersService)
 	r.Route("/orders", func(r chi.Router) {
 		r.Use(mw.Auth(jwtSecret))
+		r.Get("/", ordersHandler.ListOrders)
 		r.Post("/", ordersHandler.CreateOrder)
+		r.Get("/{orderId}", ordersHandler.GetOrder)
 		r.Post("/{orderId}/pay", paymentsHandler.PayOrder)
 	})
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/lungtav/golang_ecommerce_backend/internals/platform/middleware"
 	"github.com/lungtav/golang_ecommerce_backend/internals/platform/request"
 	"github.com/lungtav/golang_ecommerce_backend/internals/platform/response"
@@ -70,4 +71,57 @@ func (h *handler) GetCartItems(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, map[string]any{"cart": cart})
+}
+
+func (h *handler) UpdateCartItem(w http.ResponseWriter, r *http.Request) {
+	userId, ok := middleware.UserId(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req UpdateCartItemRequest
+	if !request.Decode(w, r, &req, 1<<10) {
+		return
+	}
+
+	variantID := chi.URLParam(r, "productVariantId")
+
+	if err := h.service.UpdateCartItem(r.Context(), userId, variantID, req.Quantity); err != nil {
+		switch {
+		case errors.Is(err, ErrNoCartItem):
+			response.Error(w, http.StatusNotFound, "cart item not found")
+		case errors.Is(err, ErrNoProduct):
+			response.Error(w, http.StatusNotFound, "product doesn't exist")
+		case errors.Is(err, ErrNotEnoughStock):
+			response.Error(w, http.StatusConflict, "quantity to buy exceeds product stock")
+		default:
+			response.Error(w, http.StatusInternalServerError, "internal server error")
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{"message": "cart item updated"})
+}
+
+func (h *handler) RemoveCartItem(w http.ResponseWriter, r *http.Request) {
+	userId, ok := middleware.UserId(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	variantID := chi.URLParam(r, "productVariantId")
+
+	if err := h.service.RemoveCartItem(r.Context(), userId, variantID); err != nil {
+		switch {
+		case errors.Is(err, ErrNoCartItem):
+			response.Error(w, http.StatusNotFound, "cart item not found")
+		default:
+			response.Error(w, http.StatusInternalServerError, "internal server error")
+		}
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{"message": "cart item removed"})
 }

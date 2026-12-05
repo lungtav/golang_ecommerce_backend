@@ -12,12 +12,24 @@ import (
 )
 
 type fakeService struct {
-	result OrderResult
-	err    error
+	result    OrderResult
+	err       error
+	orders    []OrderSummary
+	listErr   error
+	detail    OrderDetail
+	detailErr error
 }
 
 func (f *fakeService) CreateOrder(context.Context, string) (OrderResult, error) {
 	return f.result, f.err
+}
+
+func (f *fakeService) ListOrders(context.Context, string, int32, int32) ([]OrderSummary, error) {
+	return f.orders, f.listErr
+}
+
+func (f *fakeService) GetOrder(context.Context, string, string) (OrderDetail, error) {
+	return f.detail, f.detailErr
 }
 
 func authed(t *testing.T, handler http.Handler) (http.Handler, string) {
@@ -42,6 +54,81 @@ func TestCreateOrderRequiresAuthentication(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", rec.Code)
+	}
+}
+
+func TestListOrders(t *testing.T) {
+	t.Parallel()
+
+	handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{
+		orders: []OrderSummary{{Status: "successful", AmountInKobo: 12500, Currency: "NGN"}},
+	}).ListOrders))
+
+	req := httptest.NewRequest(http.MethodGet, "/orders?limit=10&offset=0", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"amount_in_kobo":12500`) {
+		t.Fatalf("body = %s, want the order total", rec.Body.String())
+	}
+}
+
+func TestListOrdersRejectsInvalidPagination(t *testing.T) {
+	t.Parallel()
+
+	handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{}).ListOrders))
+	req := httptest.NewRequest(http.MethodGet, "/orders?limit=500", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+func TestGetOrder(t *testing.T) {
+	t.Parallel()
+
+	handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{
+		detail: OrderDetail{
+			OrderSummary: OrderSummary{Status: "successful", AmountInKobo: 12500, Currency: "NGN"},
+			Items:        []OrderItem{{ProductName: "Shirt", Quantity: 2, PriceInKobo: 6250}},
+		},
+	}).GetOrder))
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/order-1", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body = %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Shirt") {
+		t.Fatalf("body = %s, want the order item", rec.Body.String())
+	}
+}
+
+func TestGetOrderNotFound(t *testing.T) {
+	t.Parallel()
+
+	handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{detailErr: ErrOrderNotFound}).GetOrder))
+	req := httptest.NewRequest(http.MethodGet, "/orders/missing", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
 

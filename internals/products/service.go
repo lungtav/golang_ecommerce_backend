@@ -14,6 +14,7 @@ import (
 
 type Service interface {
 	CreateProduct(ctx context.Context, req CreateProductsRequest, ownerId string) (db.GetProductRow, error)
+	GetProduct(ctx context.Context, productID string) (db.GetProductRow, error)
 }
 
 type svc struct {
@@ -28,8 +29,33 @@ func NewService(queries *db.Queries, pool *pgxpool.Pool) Service {
 var (
 	ErrNoStore     = errors.New("store doesn't exists")
 	ErrNoCategory  = errors.New("category doesn't exists")
+	ErrNoProduct   = errors.New("product doesn't exists")
 	ErrNotStoreOwn = errors.New("you do not own this store")
 )
+
+func (s *svc) GetProduct(ctx context.Context, productID string) (db.GetProductRow, error) {
+	var id pgtype.UUID
+
+	if err := id.Scan(productID); err != nil {
+		return db.GetProductRow{}, ErrNoProduct
+	}
+
+	product, err := s.queries.GetProduct(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.GetProductRow{}, ErrNoProduct
+		}
+		slog.Error("get product failed", "error", err)
+		return db.GetProductRow{}, err
+	}
+
+	// Only active products are visible on the public storefront.
+	if product.Status != "active" {
+		return db.GetProductRow{}, ErrNoProduct
+	}
+
+	return product, nil
+}
 
 func (s *svc) CreateProduct(ctx context.Context, req CreateProductsRequest, ownerId string) (db.GetProductRow, error) {
 	var storeId pgtype.UUID

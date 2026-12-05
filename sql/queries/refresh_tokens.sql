@@ -9,3 +9,6 @@ update refresh_tokens set revoked_at = now() where id = $1 and revoked_at is nul
 
 -- name: RevokeRefreshTokenByHash :execrows
 update refresh_tokens set revoked_at = now() where token_hash = $1 and revoked_at is null;
+
+-- name: RevokeAllUserRefreshTokens :exec
+update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null;

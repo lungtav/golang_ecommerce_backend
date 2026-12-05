@@ -43,6 +43,23 @@ func (q *Queries) CreateCart(ctx context.Context, userID pgtype.UUID) (pgtype.UU
 	return id, err
 }
 
+const deleteCartItem = `-- name: DeleteCartItem :execrows
+delete from cart_items where cart_id = $1 and product_variant_id = $2
+`
+
+type DeleteCartItemParams struct {
+	CartID           pgtype.UUID `json:"cart_id"`
+	ProductVariantID pgtype.UUID `json:"product_variant_id"`
+}
+
+func (q *Queries) DeleteCartItem(ctx context.Context, arg DeleteCartItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCartItem, arg.CartID, arg.ProductVariantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCart = `-- name: GetCart :one
 select id from carts where user_id = $1
 `

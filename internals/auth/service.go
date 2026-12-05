@@ -324,6 +324,11 @@ func (s *svc) Refresh(ctx context.Context, req RefreshRequest) (string, string, 
 	}
 
 	if stored.RevokedAt.Valid {
+		// A revoked token being presented again usually means the token was
+		// stolen or replayed. Revoke every active session for the user.
+		if err := s.queries.RevokeAllUserRefreshTokens(ctx, stored.UserID); err != nil {
+			slog.Error("revoke all refresh tokens failed", "error", err)
+		}
 		return "", "", ErrInvalidToken
 	}
 	if !stored.ExpiresAt.Valid || time.Now().After(stored.ExpiresAt.Time) {
@@ -353,6 +358,16 @@ func (s *svc) Refresh(ctx context.Context, req RefreshRequest) (string, string, 
 		return "", "", err
 	}
 	if n == 0 {
+		// Another request already rotated this token. Treat it as a replay and
+		// revoke the whole family before committing the revocation.
+		if err := qtx.RevokeAllUserRefreshTokens(ctx, stored.UserID); err != nil {
+			slog.Error("revoke all refresh tokens failed", "error", err)
+			return "", "", err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			slog.Error("commit failed", "error", err)
+			return "", "", err
+		}
 		return "", "", ErrInvalidToken
 	}
 

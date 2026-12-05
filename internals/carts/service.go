@@ -14,6 +14,8 @@ import (
 type Service interface {
 	AddToCart(ctx context.Context, req AddToCartRequest, userId string) error
 	GetCartItems(ctx context.Context, userId string) ([]db.GetCartItemsRow, error)
+	UpdateCartItem(ctx context.Context, userId, productVariantId string, quantity int) error
+	RemoveCartItem(ctx context.Context, userId, productVariantId string) error
 }
 
 type svc struct {
@@ -137,6 +139,92 @@ func (s *svc) AddToCart(ctx context.Context, req AddToCartRequest, userId string
 	}); err != nil {
 		slog.Error("couldn't update cart item", "error", err)
 		return err
+	}
+
+	return nil
+}
+
+func (s *svc) UpdateCartItem(ctx context.Context, userId, productVariantId string, quantity int) error {
+	var userID pgtype.UUID
+	var variantID pgtype.UUID
+
+	if err := userID.Scan(userId); err != nil {
+		slog.Error("failed to convert user id to uuid pgtype", "error", err)
+		return err
+	}
+	if err := variantID.Scan(productVariantId); err != nil {
+		return ErrNoCartItem
+	}
+
+	cartID, err := s.queries.GetCart(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoCartItem
+		}
+		slog.Error("get cart failed", "error", err)
+		return err
+	}
+
+	stock, err := s.queries.GetInventory(ctx, variantID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoProduct
+		}
+		slog.Error("get inventory failed", "error", err)
+		return err
+	}
+
+	if int32(quantity) > stock {
+		return ErrNotEnoughStock
+	}
+
+	rows, err := s.queries.UpdateCartItem(ctx, db.UpdateCartItemParams{
+		Quantity:         int32(quantity),
+		CartID:           cartID,
+		ProductVariantID: variantID,
+	})
+	if err != nil {
+		slog.Error("couldn't update cart item", "error", err)
+		return err
+	}
+	if rows == 0 {
+		return ErrNoCartItem
+	}
+
+	return nil
+}
+
+func (s *svc) RemoveCartItem(ctx context.Context, userId, productVariantId string) error {
+	var userID pgtype.UUID
+	var variantID pgtype.UUID
+
+	if err := userID.Scan(userId); err != nil {
+		slog.Error("failed to convert user id to uuid pgtype", "error", err)
+		return err
+	}
+	if err := variantID.Scan(productVariantId); err != nil {
+		return ErrNoCartItem
+	}
+
+	cartID, err := s.queries.GetCart(ctx, userID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoCartItem
+		}
+		slog.Error("get cart failed", "error", err)
+		return err
+	}
+
+	rows, err := s.queries.DeleteCartItem(ctx, db.DeleteCartItemParams{
+		CartID:           cartID,
+		ProductVariantID: variantID,
+	})
+	if err != nil {
+		slog.Error("delete cart item failed", "error", err)
+		return err
+	}
+	if rows == 0 {
+		return ErrNoCartItem
 	}
 
 	return nil

@@ -13,9 +13,11 @@ import (
 )
 
 type fakeService struct {
-	addErr error
-	items  []db.GetCartItemsRow
-	getErr error
+	addErr    error
+	items     []db.GetCartItemsRow
+	getErr    error
+	updateErr error
+	removeErr error
 }
 
 func (f *fakeService) AddToCart(context.Context, AddToCartRequest, string) error {
@@ -24,6 +26,14 @@ func (f *fakeService) AddToCart(context.Context, AddToCartRequest, string) error
 
 func (f *fakeService) GetCartItems(context.Context, string) ([]db.GetCartItemsRow, error) {
 	return f.items, f.getErr
+}
+
+func (f *fakeService) UpdateCartItem(context.Context, string, string, int) error {
+	return f.updateErr
+}
+
+func (f *fakeService) RemoveCartItem(context.Context, string, string) error {
+	return f.removeErr
 }
 
 func authed(t *testing.T, handler http.Handler) (http.Handler, string) {
@@ -100,6 +110,53 @@ func TestGetCartItemsReturnsEmptyList(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"cart":[]`) {
 		t.Fatalf("body = %s, want an empty cart array", rec.Body.String())
+	}
+}
+
+func TestUpdateCartItemMapsServiceErrors(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{"cart item missing", ErrNoCartItem, http.StatusNotFound},
+		{"product missing", ErrNoProduct, http.StatusNotFound},
+		{"not enough stock", ErrNotEnoughStock, http.StatusConflict},
+		{"success", nil, http.StatusOK},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{updateErr: tt.err}).UpdateCartItem))
+			req := httptest.NewRequest(http.MethodPatch, "/carts/v1", strings.NewReader(`{"quantity":3}`))
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+
+			handler.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestRemoveCartItem(t *testing.T) {
+	t.Parallel()
+
+	handler, token := authed(t, http.HandlerFunc(NewHandler(&fakeService{}).RemoveCartItem))
+	req := httptest.NewRequest(http.MethodDelete, "/carts/v1", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
 	}
 }
 

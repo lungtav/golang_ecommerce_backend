@@ -78,3 +78,117 @@ func (q *Queries) GetOrderById(ctx context.Context, arg GetOrderByIdParams) (Ord
 	)
 	return i, err
 }
+
+const getOrderForUser = `-- name: GetOrderForUser :one
+select id, user_id, status, amount, currency, created_at, updated_at from orders where id = $1 and user_id = $2
+`
+
+type GetOrderForUserParams struct {
+	ID     pgtype.UUID `json:"id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) GetOrderForUser(ctx context.Context, arg GetOrderForUserParams) (Order, error) {
+	row := q.db.QueryRow(ctx, getOrderForUser, arg.ID, arg.UserID)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Status,
+		&i.Amount,
+		&i.Currency,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getOrderItems = `-- name: GetOrderItems :many
+select oi.product_id, oi.product_variant_id, oi.quantity,
+    p.name as product_name, pv.size, pv.color, pv.price_in_kobo
+from order_items oi
+join products p on p.id = oi.product_id
+join product_variants pv on pv.id = oi.product_variant_id
+where oi.order_id = $1
+order by p.name
+`
+
+type GetOrderItemsRow struct {
+	ProductID        pgtype.UUID `json:"product_id"`
+	ProductVariantID pgtype.UUID `json:"product_variant_id"`
+	Quantity         int32       `json:"quantity"`
+	ProductName      string      `json:"product_name"`
+	Size             pgtype.Text `json:"size"`
+	Color            pgtype.Text `json:"color"`
+	PriceInKobo      int32       `json:"price_in_kobo"`
+}
+
+func (q *Queries) GetOrderItems(ctx context.Context, orderID pgtype.UUID) ([]GetOrderItemsRow, error) {
+	rows, err := q.db.Query(ctx, getOrderItems, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetOrderItemsRow
+	for rows.Next() {
+		var i GetOrderItemsRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.ProductVariantID,
+			&i.Quantity,
+			&i.ProductName,
+			&i.Size,
+			&i.Color,
+			&i.PriceInKobo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getOrdersByUser = `-- name: GetOrdersByUser :many
+select id, user_id, status, amount, currency, created_at, updated_at
+from orders
+where user_id = $1
+order by created_at desc
+limit $2 offset $3
+`
+
+type GetOrdersByUserParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Limit  int32       `json:"limit"`
+	Offset int32       `json:"offset"`
+}
+
+func (q *Queries) GetOrdersByUser(ctx context.Context, arg GetOrdersByUserParams) ([]Order, error) {
+	rows, err := q.db.Query(ctx, getOrdersByUser, arg.UserID, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Order
+	for rows.Next() {
+		var i Order
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Status,
+			&i.Amount,
+			&i.Currency,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

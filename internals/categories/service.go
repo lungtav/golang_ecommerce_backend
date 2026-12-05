@@ -12,6 +12,7 @@ import (
 
 type Service interface {
 	CreateCategory(ctx context.Context, name string) error
+	ListCategories(ctx context.Context) ([]db.ListCategoriesRow, error)
 }
 
 type svc struct {
@@ -25,6 +26,16 @@ func NewService(queries *db.Queries) Service {
 var (
 	ErrConflictError = errors.New("category exists")
 )
+
+func (s *svc) ListCategories(ctx context.Context) ([]db.ListCategoriesRow, error) {
+	categories, err := s.queries.ListCategories(ctx)
+	if err != nil {
+		slog.Error("list categories failed", "error", err)
+		return nil, err
+	}
+
+	return categories, nil
+}
 
 func (s *svc) CreateCategory(ctx context.Context, name string) error {
 	var pgErr *pgconn.PgError

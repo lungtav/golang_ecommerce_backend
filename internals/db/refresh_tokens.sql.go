@@ -48,6 +48,15 @@ func (q *Queries) GetRefreshToken(ctx context.Context, tokenHash string) (GetRef
 	return i, err
 }
 
+const revokeAllUserRefreshTokens = `-- name: RevokeAllUserRefreshTokens :exec
+update refresh_tokens set revoked_at = now() where user_id = $1 and revoked_at is null
+`
+
+func (q *Queries) RevokeAllUserRefreshTokens(ctx context.Context, userID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, revokeAllUserRefreshTokens, userID)
+	return err
+}
+
 const revokeRefreshToken = `-- name: RevokeRefreshToken :execrows
 update refresh_tokens set revoked_at = now() where id = $1 and revoked_at is null
 `

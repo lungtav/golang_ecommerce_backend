@@ -15,12 +15,14 @@ managed by goose.
   short-lived JWT access tokens, and hashed refresh tokens rotated on use.
 - **Multi-tenant stores** — users can own stores; only the owner can update a
   store or add products to it.
-- **Catalog** — products, size/colour variants, generated SKUs, categories and
-  per-variant inventory.
-- **Cart** — add items, accumulate quantities, and reject quantities above
-  available stock.
+- **Catalog** — public product detail, category listing, size/colour variants,
+  generated SKUs and per-variant inventory.
+- **Cart** — add, update and remove items, accumulate quantities, and reject
+  quantities above available stock.
 - **Checkout** — creating an order copies cart lines into order items,
   decrements inventory and clears the cart inside one database transaction.
+- **Order history** — paginated order summaries and per-order item details,
+  scoped to the authenticated user.
 - **Payments** — Paystack transaction initialisation plus an HMAC-SHA512
   verified webhook that marks payments and orders successful only when the
   amount and currency match.
@@ -174,7 +176,9 @@ All responses are JSON. Authenticated endpoints expect
 | PUT    | `/stores/{storeId}`         | owner   | Update a store                      |
 | GET    | `/stores/{storeId}`         | —       | Fetch a store                       |
 | GET    | `/stores/{storeId}/products`| —       | List a store's products             |
+| GET    | `/products/{productId}`     | —       | Fetch an active product with variants |
 | POST   | `/products`                 | owner   | Create a product with variants      |
+| GET    | `/categories`               | —       | List categories                     |
 | POST   | `/categories`               | user    | Create a category                   |
 
 ```jsonc
@@ -193,16 +197,23 @@ All responses are JSON. Authenticated endpoints expect
 
 ### Cart and checkout
 
-| Method | Path                    | Auth | Description                     |
-| ------ | ----------------------- | ---- | ------------------------------- |
-| GET    | `/carts`                | user | List cart items                 |
-| POST   | `/carts`                | user | Add a variant to the cart       |
-| POST   | `/orders`               | user | Turn the cart into an order     |
-| POST   | `/orders/{orderId}/pay` | user | Start a Paystack transaction    |
+| Method | Path                              | Auth | Description                     |
+| ------ | --------------------------------- | ---- | ------------------------------- |
+| GET    | `/carts`                          | user | List cart items                 |
+| POST   | `/carts`                          | user | Add a variant to the cart       |
+| PATCH  | `/carts/{productVariantId}`       | user | Set a cart line's quantity      |
+| DELETE | `/carts/{productVariantId}`       | user | Remove a cart line              |
+| POST   | `/orders`                         | user | Turn the cart into an order     |
+| GET    | `/orders?limit=&offset=`          | user | List the user's orders          |
+| GET    | `/orders/{orderId}`               | user | Fetch an order and its items    |
+| POST   | `/orders/{orderId}/pay`           | user | Start a Paystack transaction    |
 
 ```jsonc
 // POST /carts
 { "product_id": "uuid", "product_variant_id": "uuid", "quantity": 2 }
+
+// PATCH /carts/{productVariantId}
+{ "quantity": 3 }
 
 // POST /orders response
 { "order": { "id": "uuid", "total_in_kobo": 5000000 } }
@@ -235,7 +246,8 @@ changing state.
 - Passwords are hashed with bcrypt; plaintext passwords are never stored.
 - Refresh and email verification tokens are stored only as SHA-256 hashes.
 - Refresh tokens are single-use: the old token is revoked in the same
-  transaction that issues the new one.
+  transaction that issues the new one. Replaying a revoked token revokes every
+  active refresh token for that user.
 - Access tokens are HS256 JWTs and expired/invalid tokens are rejected by the
   auth middleware.
 - Product and store write operations enforce ownership inside SQL/service code,
@@ -260,8 +272,8 @@ Ideas that would extend the project further:
 
 - Rate limiting on auth endpoints and per-user quotas
 - Idempotency keys for order creation and payment initialisation
-- Product image upload/storage and full-text product search with pagination
-- Admin roles and category management endpoints
+- Product image upload/storage and full-text product search
+- Admin roles and category update/delete endpoints
 - OpenAPI specification and generated client
 - Integration tests against a disposable PostgreSQL container
 - A small storefront frontend that exercises the full flow

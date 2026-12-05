@@ -35,3 +35,33 @@ func (q *Queries) GetCategoryById(ctx context.Context, id pgtype.UUID) (GetCateg
 	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
+
+const listCategories = `-- name: ListCategories :many
+select id, name, created_at from categories order by name
+`
+
+type ListCategoriesRow struct {
+	ID        pgtype.UUID        `json:"id"`
+	Name      string             `json:"name"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) ListCategories(ctx context.Context) ([]ListCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, listCategories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCategoriesRow
+	for rows.Next() {
+		var i ListCategoriesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

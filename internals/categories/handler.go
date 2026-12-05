@@ -34,5 +34,15 @@ func (h *handler) CreateCategory(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	response.JSON(w, http.StatusCreated, map[string]string{"message": "catgoery created successfully"})
+	response.JSON(w, http.StatusCreated, map[string]string{"message": "category created successfully"})
+}
+
+func (h *handler) ListCategories(w http.ResponseWriter, r *http.Request) {
+	categories, err := h.service.ListCategories(r.Context())
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]any{"categories": categories})
 }
