@@ -18,15 +18,15 @@ func NewHandler(service Service) *handler {
 }
 
 func (h *handler) AddToCart(w http.ResponseWriter, r *http.Request) {
-	var req AddToCartRequest
-
-	if !request.Decode(w, r, &req, 1<<10) {
-		return
-	}
-
 	userId, ok := middleware.UserId(r.Context())
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req AddToCartRequest
+
+	if !request.Decode(w, r, &req, 1<<10) {
 		return
 	}
 

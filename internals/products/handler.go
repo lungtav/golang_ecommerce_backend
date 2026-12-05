@@ -18,15 +18,15 @@ func NewHandler(service Service) *handler {
 }
 
 func (h *handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
-	var req CreateProductsRequest
-
-	if !request.Decode(w, r, &req, 1<<10) {
-		return
-	}
-
 	userId, ok := middleware.UserId(r.Context())
 	if !ok {
 		response.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req CreateProductsRequest
+
+	if !request.Decode(w, r, &req, 1<<10) {
 		return
 	}
 
