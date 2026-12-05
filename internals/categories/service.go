@@ -34,6 +34,10 @@ func (s *svc) ListCategories(ctx context.Context) ([]db.ListCategoriesRow, error
 		return nil, err
 	}
 
+	if categories == nil {
+		categories = []db.ListCategoriesRow{}
+	}
+
 	return categories, nil
 }
 

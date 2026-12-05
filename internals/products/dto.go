@@ -12,6 +12,6 @@ type CreateProductsRequest struct {
 type VariantRequest struct {
 	Size        string `json:"size" validate:"omitempty,oneof=S M L XL"`
 	Color       string `json:"color" validate:"max=10"`
-	PriceInKobo int    `json:"price_in_kobo" validate:"required,gt=0"`
-	Inventory   int    `json:"inventory" validate:"required,min=1"`
+	PriceInKobo int    `json:"price_in_kobo" validate:"required,gt=0,max=1000000000"`
+	Inventory   int    `json:"inventory" validate:"required,min=1,max=1000000"`
 }

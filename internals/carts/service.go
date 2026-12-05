@@ -249,5 +249,9 @@ func (s *svc) GetCartItems(ctx context.Context, userId string) ([]db.GetCartItem
 		return []db.GetCartItemsRow{}, err
 	}
 
+	if cart == nil {
+		cart = []db.GetCartItemsRow{}
+	}
+
 	return cart, nil
 }
