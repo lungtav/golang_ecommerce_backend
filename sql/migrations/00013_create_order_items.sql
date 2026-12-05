@@ -8,7 +8,7 @@ create table if not exists order_items(
     created_at timestamptz not null default now()
 );
 
-create index if not exists product_variant_store_idx on order_items(product_variant_id, order_id);
+create index if not exists order_items_variant_order_idx on order_items(product_variant_id, order_id);
 
 -- +goose Down
 drop table if exists order_items;

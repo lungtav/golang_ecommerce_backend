@@ -37,13 +37,18 @@ func (s *svc) AddToCart(ctx context.Context, req AddToCartRequest, userId string
 	//check if products id exists
 	var variantID pgtype.UUID
 	var productID pgtype.UUID
+	var userID pgtype.UUID
 
 	if err := variantID.Scan(req.ProductVariantId); err != nil {
 		slog.Error("convert variant id type to uuid", "error", err)
-		return err
+		return ErrNoProduct
 	}
 	if err := productID.Scan(req.ProductId); err != nil {
 		slog.Error("convert product id type to uuid", "error", err)
+		return ErrNoProduct
+	}
+	if err := userID.Scan(userId); err != nil {
+		slog.Error("failed to convert user id to uuid pgtype", "error", err)
 		return err
 	}
 
@@ -54,30 +59,23 @@ func (s *svc) AddToCart(ctx context.Context, req AddToCartRequest, userId string
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoProduct
 		}
-		slog.Error("get pproduct variant failed", "error", err)
+		slog.Error("get product variant failed", "error", err)
 		return err
 	}
 
-	//get users cart
-	var cartID pgtype.UUID
-	var userID pgtype.UUID
-
-	if err := userID.Scan(userId); err != nil {
-		slog.Error("failed to convert user id to uuid pgtype", "error", err)
-	}
-
+	//get users cart, creating one on first use
 	cartID, err := s.queries.GetCart(ctx, userID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			cartID, err = s.queries.CreateCart(ctx, userID)
-			if err != nil {
-				slog.Error("failed to create cart while adding to cart", "error", err)
-				return err
-			}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.Error("get cart failed", "error", err)
+			return err
 		}
 
-		slog.Error("get cart failed", "error", err)
-		return err
+		cartID, err = s.queries.CreateCart(ctx, userID)
+		if err != nil {
+			slog.Error("failed to create cart while adding to cart", "error", err)
+			return err
+		}
 	}
 
 	//get the stock
@@ -91,50 +89,56 @@ func (s *svc) AddToCart(ctx context.Context, req AddToCartRequest, userId string
 		return err
 	}
 
-	q, err := s.queries.GetCartItemQuantity(ctx, db.GetCartItemQuantityParams{
+	if stock <= 0 {
+		return ErrOutOfStock
+	}
+
+	quantity := int32(req.Quantity)
+
+	current, err := s.queries.GetCartItemQuantity(ctx, db.GetCartItemQuantityParams{
 		CartID:           cartID,
 		ProductVariantID: variantID,
 	})
 
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			//add to cart items
-			if err = s.queries.AddToCart(ctx, db.AddToCartParams{
-				ProductID:        productID,
-				ProductVariantID: variantID,
-				CartID:           cartID,
-				Quantity:         int32(req.Quantity),
-			}); err != nil {
-				slog.Error("add to cart failed", "error", err)
-				return err
-			}
-			return nil
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.Error("get cart item quantity failed", "error", err)
+			return err
 		}
-		slog.Error("get inventory failed", "error", err)
-		return err
+
+		if quantity > stock {
+			return ErrNotEnoughStock
+		}
+
+		//add to cart items
+		if err := s.queries.AddToCart(ctx, db.AddToCartParams{
+			ProductID:        productID,
+			ProductVariantID: variantID,
+			CartID:           cartID,
+			Quantity:         quantity,
+		}); err != nil {
+			slog.Error("add to cart failed", "error", err)
+			return err
+		}
+		return nil
 	}
 
-	newQuantity := q + int32(req.Quantity)
+	newQuantity := current + quantity
 
 	if newQuantity > stock {
 		return ErrNotEnoughStock
 	}
 
 	//update cart quantity
-	i, err := s.queries.UpdateCartItem(ctx, db.UpdateCartItemParams{
+	if _, err := s.queries.UpdateCartItem(ctx, db.UpdateCartItemParams{
 		Quantity:         newQuantity,
 		CartID:           cartID,
 		ProductVariantID: variantID,
-	})
-
-	if err != nil {
-		slog.Error("couldnt update cart item", "error", err)
+	}); err != nil {
+		slog.Error("couldn't update cart item", "error", err)
 		return err
 	}
 
-	if i == 1 {
-		return nil
-	}
 	return nil
 }
 

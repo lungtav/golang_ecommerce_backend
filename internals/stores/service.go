@@ -13,7 +13,7 @@ import (
 
 type Service interface {
 	CreateStore(ctx context.Context, req StoreRequest, ownerId string) (db.CreateStoreRow, error)
-	UpdateStore(ctx context.Context, req StoreRequest, storeId string) error
+	UpdateStore(ctx context.Context, req StoreRequest, storeId, ownerId string) error
 	GetStore(ctx context.Context, storeID string) (db.GetStoreByIdRow, error)
 	GetProductsByStore(ctx context.Context, storeID string) ([]db.GetProductsByStoreRow, error)
 }
@@ -30,6 +30,7 @@ var (
 	ErrConflictError = errors.New("store with this name already exists, choose another")
 	ErrNoStore       = errors.New("store doesn't exists")
 	ErrNoProducts    = errors.New("no products in store")
+	ErrForbidden     = errors.New("you do not own this store")
 )
 
 func (s *svc) CreateStore(ctx context.Context, req StoreRequest, ownerId string) (db.CreateStoreRow, error) {
@@ -68,9 +69,10 @@ func (s *svc) CreateStore(ctx context.Context, req StoreRequest, ownerId string)
 	return store, nil
 }
 
-func (s *svc) UpdateStore(ctx context.Context, req StoreRequest, Id string) error {
+func (s *svc) UpdateStore(ctx context.Context, req StoreRequest, Id, ownerId string) error {
 	var description pgtype.Text
 	var storeID pgtype.UUID
+	var ownerID pgtype.UUID
 
 	if err := description.Scan(req.Description); err != nil {
 		slog.Error("failed to parse description", "error", err)
@@ -80,16 +82,25 @@ func (s *svc) UpdateStore(ctx context.Context, req StoreRequest, Id string) erro
 		slog.Error("failed to parse id", "error", err)
 		return err
 	}
+	if err := ownerID.Scan(ownerId); err != nil {
+		slog.Error("failed to parse owner id", "error", err)
+		return err
+	}
 
-	_, err := s.queries.UpdateStore(ctx, db.UpdateStoreParams{
+	rows, err := s.queries.UpdateStore(ctx, db.UpdateStoreParams{
 		Name:        req.Name,
 		Description: description,
 		ID:          storeID,
+		OwnerID:     ownerID,
 	})
 
 	if err != nil {
 		slog.Error("update store failed", "error", err)
 		return err
+	}
+
+	if rows == 0 {
+		return ErrForbidden
 	}
 
 	return nil

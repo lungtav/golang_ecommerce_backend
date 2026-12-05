@@ -57,13 +57,26 @@ func (h *handler) UpdateStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	userId, ok := mw.UserId(r.Context())
+	if !ok {
+		response.Error(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
 	var req StoreRequest
 	if !request.Decode(w, r, &req, 1<<10) {
 		return
 	}
 
-	if err := h.service.UpdateStore(r.Context(), req, storeId); err != nil {
-		response.Error(w, http.StatusInternalServerError, "internal server error")
+	if err := h.service.UpdateStore(r.Context(), req, storeId, userId); err != nil {
+		switch {
+		case errors.Is(err, ErrForbidden):
+			response.Error(w, http.StatusForbidden, "you do not own this store")
+		case errors.Is(err, ErrConflictError):
+			response.Error(w, http.StatusConflict, "a store with this name exists")
+		default:
+			response.Error(w, http.StatusInternalServerError, "internal server error")
+		}
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"message": "store updated successfully"})
@@ -89,7 +102,7 @@ func (h *handler) GetStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response.JSON(w, http.StatusFound, map[string]any{"store": store})
+	response.JSON(w, http.StatusOK, map[string]any{"store": store})
 }
 
 func (h *handler) GetProductsByStore(w http.ResponseWriter, r *http.Request) {
@@ -106,6 +119,7 @@ func (h *handler) GetProductsByStore(w http.ResponseWriter, r *http.Request) {
 			return
 		default:
 			response.Error(w, http.StatusInternalServerError, "internal server error")
+			return
 		}
 	}
 

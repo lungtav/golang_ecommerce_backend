@@ -91,7 +91,7 @@ var verifyTmpl = template.Must(template.New("verify").Parse(verifyEmailHtml))
 func VerifyEmail(name, url string) string {
 	var buf bytes.Buffer
 	err := verifyTmpl.Execute(&buf, map[string]string{
-		"Name": name, "Url": url, "ExpiresIn": "2 minutes",
+		"Name": name, "Url": url, "ExpiresIn": "15 minutes",
 	})
 
 	if err != nil {

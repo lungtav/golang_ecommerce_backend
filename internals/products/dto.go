@@ -3,7 +3,7 @@ package products
 type CreateProductsRequest struct {
 	StoreId     string           `json:"store_id" validate:"required"`
 	Name        string           `json:"name" validate:"required,min=2"`
-	Status      string           `json:"status" validate:"required,oneof=draft active archive"`
+	Status      string           `json:"status" validate:"required,oneof=draft active archived"`
 	Description string           `json:"description"`
 	Variants    []VariantRequest `json:"variants" validate:"required,min=1,dive"`
 	CategoryId  string           `json:"category_id" validate:"required"`

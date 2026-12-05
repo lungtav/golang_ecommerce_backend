@@ -7,6 +7,8 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createCategory = `-- name: CreateCategory :exec
@@ -16,4 +18,20 @@ insert into categories (name) values ($1)
 func (q *Queries) CreateCategory(ctx context.Context, name string) error {
 	_, err := q.db.Exec(ctx, createCategory, name)
 	return err
+}
+
+const getCategoryById = `-- name: GetCategoryById :one
+select id, name from categories where id = $1
+`
+
+type GetCategoryByIdRow struct {
+	ID   pgtype.UUID `json:"id"`
+	Name string      `json:"name"`
+}
+
+func (q *Queries) GetCategoryById(ctx context.Context, id pgtype.UUID) (GetCategoryByIdRow, error) {
+	row := q.db.QueryRow(ctx, getCategoryById, id)
+	var i GetCategoryByIdRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
 }

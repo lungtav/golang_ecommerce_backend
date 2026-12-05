@@ -90,6 +90,10 @@ func (app *application) mount() http.Handler {
 	paymentsService := payments.NewService(queries, paystack, pool)
 	paymentsHandler := payments.NewHandler(paymentsService, app.config.paystackSecretKey)
 
+	// webhook is authenticated by Paystack's HMAC signature, not a JWT,
+	// so it must live outside the authenticated route group.
+	r.Post("/payments/webhook", paymentsHandler.Webhook)
+
 	//orders
 	ordersService := orders.NewService(queries, pool)
 	ordersHandler := orders.NewHandler(ordersService)
@@ -97,7 +101,6 @@ func (app *application) mount() http.Handler {
 		r.Use(mw.Auth(jwtSecret))
 		r.Post("/", ordersHandler.CreateOrder)
 		r.Post("/{orderId}/pay", paymentsHandler.PayOrder)
-		r.Post("/payments/webhook", paymentsHandler.Webhook)
 	})
 
 	return r

@@ -108,17 +108,23 @@ func (q *Queries) GetStoreById(ctx context.Context, id pgtype.UUID) (GetStoreByI
 }
 
 const updateStore = `-- name: UpdateStore :execrows
-update stores set name = $1, description = $2, updated_at=now() where id =$3
+update stores set name = $1, description = $2, updated_at=now() where id = $3 and owner_id = $4
 `
 
 type UpdateStoreParams struct {
 	Name        string      `json:"name"`
 	Description pgtype.Text `json:"description"`
 	ID          pgtype.UUID `json:"id"`
+	OwnerID     pgtype.UUID `json:"owner_id"`
 }
 
 func (q *Queries) UpdateStore(ctx context.Context, arg UpdateStoreParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateStore, arg.Name, arg.Description, arg.ID)
+	result, err := q.db.Exec(ctx, updateStore,
+		arg.Name,
+		arg.Description,
+		arg.ID,
+		arg.OwnerID,
+	)
 	if err != nil {
 		return 0, err
 	}

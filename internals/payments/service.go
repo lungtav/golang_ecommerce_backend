@@ -24,7 +24,7 @@ type svc struct {
 }
 
 func NewService(queries *db.Queries, paystack Initializer, pool *pgxpool.Pool) Service {
-	return &svc{queries: queries, paystack: paystack}
+	return &svc{queries: queries, paystack: paystack, pool: pool}
 }
 
 var (

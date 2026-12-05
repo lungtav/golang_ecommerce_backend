@@ -61,17 +61,18 @@ func (s *svc) CreateOrder(ctx context.Context, userId string) (OrderResult, erro
 			return OrderResult{}, ErrEmptyCart
 		}
 		slog.Error("get cart failed", "error", err)
+		return OrderResult{}, err
 	}
 
 	items, err := qtx.GetCartItems(ctx, userID)
 
-	if len(items) == 0 {
-		return OrderResult{}, ErrEmptyCart
-	}
-
 	if err != nil {
 		slog.Error("get cart items failed", "error", err)
 		return OrderResult{}, err
+	}
+
+	if len(items) == 0 {
+		return OrderResult{}, ErrEmptyCart
 	}
 
 	cartAmount, err := qtx.GetCartTotal(ctx, userID)

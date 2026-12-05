@@ -13,7 +13,7 @@ import (
 )
 
 type Service interface {
-	CreateProduct(ctx context.Context, req CreateProductsRequest) (db.GetProductRow, error)
+	CreateProduct(ctx context.Context, req CreateProductsRequest, ownerId string) (db.GetProductRow, error)
 }
 
 type svc struct {
@@ -26,25 +26,53 @@ func NewService(queries *db.Queries, pool *pgxpool.Pool) Service {
 }
 
 var (
-	ErrNoStore = errors.New("store doesn't exists")
+	ErrNoStore     = errors.New("store doesn't exists")
+	ErrNoCategory  = errors.New("category doesn't exists")
+	ErrNotStoreOwn = errors.New("you do not own this store")
 )
 
-func (s *svc) CreateProduct(ctx context.Context, req CreateProductsRequest) (db.GetProductRow, error) {
+func (s *svc) CreateProduct(ctx context.Context, req CreateProductsRequest, ownerId string) (db.GetProductRow, error) {
 	var storeId pgtype.UUID
+	var ownerID pgtype.UUID
 
 	if err := storeId.Scan(req.StoreId); err != nil {
 		slog.Error("convert id string to uuid type failed", "error", err)
 		return db.GetProductRow{}, err
 	}
 
-	//confirm store exists
-	if _, err := s.queries.GetStoreById(ctx, storeId); err != nil {
+	if err := ownerID.Scan(ownerId); err != nil {
+		slog.Error("convert owner id string to uuid type failed", "error", err)
+		return db.GetProductRow{}, err
+	}
+
+	//confirm store exists and belongs to the caller
+	store, err := s.queries.GetStoreById(ctx, storeId)
+	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return db.GetProductRow{}, ErrNoStore
-		} else {
-			slog.Error("error fetching store", "error", err)
-			return db.GetProductRow{}, err
 		}
+		slog.Error("error fetching store", "error", err)
+		return db.GetProductRow{}, err
+	}
+
+	if store.OwnerID != ownerID {
+		return db.GetProductRow{}, ErrNotStoreOwn
+	}
+
+	//confirm category exists
+	var categoryID pgtype.UUID
+
+	if err := categoryID.Scan(req.CategoryId); err != nil {
+		slog.Error("convert category id into uuid failed", "error", err)
+		return db.GetProductRow{}, ErrNoCategory
+	}
+
+	if _, err := s.queries.GetCategoryById(ctx, categoryID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return db.GetProductRow{}, ErrNoCategory
+		}
+		slog.Error("error fetching category", "error", err)
+		return db.GetProductRow{}, err
 	}
 
 	tx, err := s.pool.Begin(ctx)
@@ -127,12 +155,6 @@ func (s *svc) CreateProduct(ctx context.Context, req CreateProductsRequest) (db.
 	}
 
 	//create product category
-	var categoryID pgtype.UUID
-
-	if err := categoryID.Scan(req.CategoryId); err != nil {
-		slog.Error("convert category id into uuid failed", "error", err)
-		return db.GetProductRow{}, err
-	}
 	if err := qtx.CreateProductCategory(ctx, db.CreateProductCategoryParams{
 		ProductID:  product.ID,
 		CategoryID: categoryID,

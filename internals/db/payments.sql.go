@@ -54,7 +54,7 @@ func (q *Queries) GetPaymentByID(ctx context.Context, id pgtype.UUID) (GetPaymen
 
 const markOrderPaid = `-- name: MarkOrderPaid :execrows
 UPDATE orders
-SET status = 'paid', updated_at = now()
+SET status = 'successful', updated_at = now()
 WHERE id = $1 AND status = 'pending'
 `
 

@@ -20,7 +20,7 @@ func (h *handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	userId, ok := middleware.UserId(r.Context())
 
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "unauhorixed")
+		response.Error(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -40,5 +40,10 @@ func (h *handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	response.JSON(w, http.StatusCreated, map[string]any{"order": OrderResult})
+	response.JSON(w, http.StatusCreated, map[string]any{
+		"order": OrderResponse{
+			ID:          OrderResult.ID,
+			TotalInKobo: OrderResult.TotalInKobo,
+		},
+	})
 }

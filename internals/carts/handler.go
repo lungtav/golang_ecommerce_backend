@@ -26,7 +26,7 @@ func (h *handler) AddToCart(w http.ResponseWriter, r *http.Request) {
 
 	userId, ok := middleware.UserId(r.Context())
 	if !ok {
-		response.Error(w, http.StatusUnauthorized, "unauhorixed")
+		response.Error(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
@@ -61,7 +61,7 @@ func (h *handler) GetCartItems(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrNoCartItem):
-			response.JSON(w, http.StatusConflict, map[string]string{"message": "no item in cart"})
+			response.JSON(w, http.StatusOK, map[string]any{"cart": []any{}})
 			return
 		default:
 			response.Error(w, http.StatusInternalServerError, "internal server error")

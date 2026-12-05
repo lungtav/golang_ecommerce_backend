@@ -15,7 +15,7 @@ WHERE id = $1 AND status = 'pending';
 
 -- name: MarkOrderPaid :execrows
 UPDATE orders
-SET status = 'paid', updated_at = now()
+SET status = 'successful', updated_at = now()
 WHERE id = $1 AND status = 'pending';
 
 -- name: GetPaymentByID :one
