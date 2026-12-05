@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -13,21 +14,47 @@ import (
 	"github.com/lungtav/golang_ecommerce_backend/internals/db"
 	"github.com/lungtav/golang_ecommerce_backend/internals/orders"
 	"github.com/lungtav/golang_ecommerce_backend/internals/payments"
-
 	"github.com/lungtav/golang_ecommerce_backend/internals/platform/mailer"
 	mw "github.com/lungtav/golang_ecommerce_backend/internals/platform/middleware"
+	"github.com/lungtav/golang_ecommerce_backend/internals/platform/response"
 	"github.com/lungtav/golang_ecommerce_backend/internals/products"
 	"github.com/lungtav/golang_ecommerce_backend/internals/stores"
 )
 
+// mount wires the HTTP router. Route groups that only read public data stay
+// open; everything that mutates data sits behind JWT authentication.
 func (app *application) mount() http.Handler {
-
 	r := chi.NewRouter()
 
+	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
+	r.Use(mw.RequestLogger(slog.Default()))
 	r.Use(middleware.Recoverer)
+	r.Use(mw.SecurityHeaders)
+	r.Use(mw.CORS(app.config.corsAllowedOrigins))
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		response.Error(w, http.StatusNotFound, "route not found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		response.Error(w, http.StatusMethodNotAllowed, "method not allowed")
+	})
+
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("ok"))
+		response.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		if err := app.db.Ping(ctx); err != nil {
+			slog.Error("readiness check failed", "error", err)
+			response.Error(w, http.StatusServiceUnavailable, "database unavailable")
+			return
+		}
+
+		response.JSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 
 	queries := db.New(app.db)
@@ -54,11 +81,16 @@ func (app *application) mount() http.Handler {
 	storesService := stores.NewService(queries)
 	storesHandler := stores.NewHandler(storesService)
 	r.Route("/stores", func(r chi.Router) {
-		r.Use(mw.Auth(jwtSecret))
-		r.Post("/", storesHandler.CreateStore)
-		r.Put("/{storeId}", storesHandler.UpdateStore)
+		// Public storefront reads.
 		r.Get("/{storeId}", storesHandler.GetStore)
 		r.Get("/{storeId}/products", storesHandler.GetProductsByStore)
+
+		// Owner-only writes.
+		r.Group(func(r chi.Router) {
+			r.Use(mw.Auth(jwtSecret))
+			r.Post("/", storesHandler.CreateStore)
+			r.Put("/{storeId}", storesHandler.UpdateStore)
+		})
 	})
 
 	//products
@@ -104,18 +136,4 @@ func (app *application) mount() http.Handler {
 	})
 
 	return r
-}
-
-func (app *application) run(r http.Handler) error {
-	srv := http.Server{
-		Addr:         app.config.addr,
-		Handler:      r,
-		ReadTimeout:  time.Second * 10,
-		WriteTimeout: time.Second * 30,
-		IdleTimeout:  time.Minute,
-	}
-
-	slog.Info("server is running on port", "addr", app.config.addr)
-
-	return srv.ListenAndServe()
 }
